@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jogo da Cobrinha</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Arial', sans-serif;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+            text-align: center;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .score {
+            font-size: 1.5em;
+            color: #667eea;
+            margin-bottom: 20px;
+            font-weight: bold;
+        }
+
+        #gameBoard {
+            display: inline-block;
+            background: #1a1a2e;
+            border: 3px solid #667eea;
+            margin-bottom: 20px;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.5);
+        }
+
+        canvas {
+            display: block;
+            width: 400px;
+            height: 400px;
+            image-rendering: pixelated;
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(3, 60px);
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        button {
+            padding: 10px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1.5em;
+            cursor: pointer;
+            background: #667eea;
+            color: white;
+            transition: all 0.3s;
+            font-weight: bold;
+            box-shadow: 0 4px 10px rgba(102, 126, 234, 0.3);
+        }
+
+        button:hover {
+            background: #764ba2;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(118, 75, 162, 0.4);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .grid-middle {
+            grid-column: 2;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        .btn-reset, .btn-start {
+            padding: 12px 30px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1.1em;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+
+        .btn-start {
+            background: #00d4aa;
+            color: white;
+            box-shadow: 0 4px 10px rgba(0, 212, 170, 0.3);
+        }
+
+        .btn-start:hover {
+            background: #00b88f;
+            transform: translateY(-2px);
+        }
+
+        .btn-reset {
+            background: #ff6b6b;
+            color: white;
+            box-shadow: 0 4px 10px rgba(255, 107, 107, 0.3);
+        }
+
+        .btn-reset:hover {
+            background: #ee5a52;
+            transform: translateY(-2px);
+        }
+
+        .game-over-message {
+            display: none;
+            font-size: 1.8em;
+            color: #ff6b6b;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+
+        .info {
+            color: #666;
+            margin-top: 20px;
+            font-size: 0.9em;
+        }
+
+        .info p {
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🐍 Jogo da Cobrinha</h1>
+        
+        <div class="score">Pontuação: <span id="scoreValue">0</span></div>
+        
+        <div class="game-over-message" id="gameOverMessage">GAME OVER!</div>
+        
+        <div id="gameBoard">
+            <canvas id="gameCanvas" width="400" height="400"></canvas>
+        </div>
+
+        <div class="controls">
+            <button class="arrow-btn" data-direction="up" title="Cima">⬆️</button>
+            <button class="arrow-btn" data-direction="left" title="Esquerda">⬅️</button>
+            <button class="arrow-btn grid-middle" data-direction="down" title="Baixo">⬇️</button>
+            <button class="arrow-btn" data-direction="right" title="Direita">➡️</button>
+        </div>
+
+        <div class="action-buttons">
+            <button class="btn-start" id="btnStart">Iniciar</button>
+            <button class="btn-reset" id="btnReset">Resetar</button>
+        </div>
+
+        <div class="info">
+            <p>📌 Use as setas ou clique nos botões para controlar</p>
+            <p>🎮 Pressione ESPAÇO para iniciar/pausar</p>
+            <p>Use as setas do teclado para se mover</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const cellSize = 20;
+
+        let gameState = null;
+        let gameRunning = false;
+        let gamePaused = false;
+
+        // Configurações visuais
+        const colors = {
+            snake: '#00d4aa',
+            snakeHead: '#00ffcc',
+            food: '#ff6b6b',
+            background: '#1a1a2e'
+        };
+
+        // Função para desenhar o jogo
+        function draw() {
+            ctx.fillStyle = colors.background;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Desenhar comida
+            if (gameState && gameState.food) {
+                ctx.fillStyle = colors.food;
+                ctx.shadowColor = 'rgba(255, 107, 107, 0.5)';
+                ctx.shadowBlur = 10;
+                ctx.beginPath();
+                ctx.arc(
+                    gameState.food[0] * cellSize + cellSize / 2,
+                    gameState.food[1] * cellSize + cellSize / 2,
+                    cellSize / 2 - 2,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+
+            // Desenhar cobra
+            if (gameState && gameState.snake) {
+                gameState.snake.forEach((segment, index) => {
+                    if (index === 0) {
+                        // Cabeça
+                        ctx.fillStyle = colors.snakeHead;
+                        ctx.shadowColor = 'rgba(0, 255, 204, 0.5)';
+                        ctx.shadowBlur = 15;
+                    } else {
+                        // Corpo
+                        ctx.fillStyle = colors.snake;
+                        ctx.shadowBlur = 0;
+                    }
+
+                    ctx.fillRect(
+                        segment[0] * cellSize + 1,
+                        segment[1] * cellSize + 1,
+                        cellSize - 2,
+                        cellSize - 2
+                    );
+                    ctx.shadowBlur = 0;
+                });
+            }
+        }
+
+        // Função para fazer movimento
+        async function makeMove(direction) {
+            if (!gameRunning || gamePaused) return;
+
+            try {
+                const response = await fetch('/api/move', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ direction })
+                });
+
+                gameState = await response.json();
+                updateScore();
+
+                if (gameState.game_over) {
+                    gameRunning = false;
+                    document.getElementById('gameOverMessage').style.display = 'block';
+                }
+
+                draw();
+            } catch (error) {
+                console.error('Erro ao fazer movimento:', error);
+            }
+        }
+
+        // Função para atualizar pontuação
+        function updateScore() {
+            document.getElementById('scoreValue').textContent = gameState.score;
+        }
+
+        // Carregar estado do jogo
+        async function loadGameState() {
+            try {
+                const response = await fetch('/api/game-state');
+                gameState = await response.json();
+                updateScore();
+                draw();
+            } catch (error) {
+                console.error('Erro ao carregar estado:', error);
+            }
+        }
+
+        // Iniciar jogo
+        async function startGame() {
+            if (!gameRunning) {
+                gameRunning = true;
+                gamePaused = false;
+                document.getElementById('gameOverMessage').style.display = 'none';
+                document.getElementById('btnStart').textContent = 'Pausar';
+
+                // Game loop
+                const gameLoop = setInterval(async () => {
+                    if (!gamePaused && gameRunning) {
+                        await makeMove(gameState.next_direction || gameState.direction);
+                    }
+                    if (!gameRunning) {
+                        clearInterval(gameLoop);
+                    }
+                }, 150);
+            } else if (gamePaused) {
+                gamePaused = false;
+                document.getElementById('btnStart').textContent = 'Pausar';
+            } else {
+                gamePaused = true;
+                document.getElementById('btnStart').textContent = 'Retomar';
+            }
+        }
+
+        // Resetar jogo
+        async function resetGame() {
+            try {
+                const response = await fetch('/api/reset', { method: 'POST' });
+                gameState = await response.json();
+                gameRunning = false;
+                gamePaused = false;
+                updateScore();
+                document.getElementById('gameOverMessage').style.display = 'none';
+                document.getElementById('btnStart').textContent = 'Iniciar';
+                draw();
+            } catch (error) {
+                console.error('Erro ao resetar:', error);
+            }
+        }
+
+        // Event listeners para botões de controle
+        document.querySelectorAll('.arrow-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const direction = btn.dataset.direction;
+                const directionMap = {
+                    'up': [0, -1],
+                    'down': [0, 1],
+                    'left': [-1, 0],
+                    'right': [1, 0]
+                };
+                if (gameState) {
+                    gameState.next_direction = directionMap[direction];
+                }
+            });
+        });
+
+        // Event listeners para teclado
+        document.addEventListener('keydown', (e) => {
+            if (e.key === ' ') {
+                e.preventDefault();
+                startGame();
+            }
+
+            const keyMap = {
+                'ArrowUp': [0, -1],
+                'ArrowDown': [0, 1],
+                'ArrowLeft': [-1, 0],
+                'ArrowRight': [1, 0],
+                'w': [0, -1],
+                'W': [0, -1],
+                's': [0, 1],
+                'S': [0, 1],
+                'a': [-1, 0],
+                'A': [-1, 0],
+                'd': [1, 0],
+                'D': [1, 0]
+            };
+
+            if (keyMap[e.key] && gameState) {
+                gameState.next_direction = keyMap[e.key];
+            }
+        });
+
+        // Event listeners para botões
+        document.getElementById('btnStart').addEventListener('click', startGame);
+        document.getElementById('btnReset').addEventListener('click', resetGame);
+
+        // Inicializar
+        loadGameState();
+    </script>
+</body>
+</html>
